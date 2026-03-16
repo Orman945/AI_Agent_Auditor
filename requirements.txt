@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+guardrails-ai
+openai
+python-dotenv
