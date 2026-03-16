@@ -47,15 +47,14 @@ class Guard:
 
     def validate(self, llm_output: str) -> ValidationOutcome:
         current_value = llm_output
-        all_passed = True
+        hard_blocked = False
         error_msg = None
 
         for validator in self.validators:
             result = validator.validate(current_value)
             if isinstance(result, FailResult):
-                all_passed = False
                 if result.fix_value and "BLOCKED" in result.fix_value:
-                    # Critical block
+                    # Critical block — caller must retry with LLM
                     return ValidationOutcome(
                         raw_llm_output=llm_output,
                         validated_output=result.fix_value,
@@ -63,15 +62,17 @@ class Guard:
                         error=result.error_message
                     )
                 elif result.fix_value:
-                     # Masking / modifying
-                     current_value = result.fix_value
+                    # Masking fix applied — update the value and keep going.
+                    # This is a valid, usable output; no LLM retry needed.
+                    current_value = result.fix_value
                 else:
-                    # just verify failed but no fix?
-                    pass
+                    # Fail with no fix strategy
+                    hard_blocked = True
+                    error_msg = result.error_message
 
         return ValidationOutcome(
             raw_llm_output=llm_output,
             validated_output=current_value,
-            validation_passed=all_passed,
-            error=None if all_passed else "Validation failed"
+            validation_passed=not hard_blocked,
+            error=error_msg,
         )
